@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>入境卡助手</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday travel tool: calm, exact, nothing to decode
+   IDEA a passport bio page meeting a boarding-pass-style arrival card whose boxes are already typed in
+   PICTURE the trip as a line of stops on a passport-maroon band, then the country's card filled box by box
+   COLOUR white paper, passport maroon, stamp green for checked, amber only for answers the traveller must give
+   TYPE Noto Sans SC 900/500 + JetBrains Mono for typed values and the MRZ
+   LAYOUT band with title and route full width; below, documents and details left, the filled card right; phone: route, uploads, card, details */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121012);--ink:light-dark(#1d1416,#f1eaec);--mut:light-dark(#6b5d61,#a99ca0);--line:light-dark(#e7dfe1,#322b2e);--soft:light-dark(#faf5f6,#1b1719);--paper:light-dark(#fffefd,#1a1618);--mar:light-dark(#7a1729,#561120);--mar2:light-dark(#9c2a3e,#d0637a);--ok:light-dark(#0b7a57,#4cc99d);--okbg:light-dark(#e2f3eb,#11302a);--warn:light-dark(#9a5a00,#f2ad45);--warnbg:light-dark(#fff2d9,#33260f);--body:'Noto Sans SC',system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--body);overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--mar);color:#fff}
+.brand{font-weight:700;font-size:16px;display:flex;gap:10px;align-items:center}
+.brand span{font-size:13px;font-weight:500;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:1px 10px}
+h1{font-size:clamp(30px,4.4vw,48px);line-height:1.12;letter-spacing:-.02em;font-weight:900;margin:18px 0 10px;max-width:16em}
+h1 span{display:inline-block}
+.lede{margin:0;max-width:40em;color:rgba(255,255,255,.86)}
+.route{list-style:none;display:flex;margin:34px 0 0;padding:0}
+.route li{flex:1 1 0;position:relative;padding:26px 12px 0 0}
+.route li::before{content:'';position:absolute;top:8px;left:0;right:0;height:2px;background:rgba(255,255,255,.4)}
+.route li:last-child::before{right:auto;width:8px}
+.route li::after{content:'';position:absolute;top:0;left:0;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--mar)}
+.route .pl{position:absolute;top:0;left:calc(50% - 9px);width:18px;height:18px;fill:#fff}
+.route li:last-child .pl{display:none}
+.city{font-size:20px;font-weight:700;line-height:1.3}
+.code{font:13px var(--mono);opacity:.8;margin-left:6px}
+.when{font-size:13px;opacity:.85}
+.chip{margin-top:8px;min-height:36px;padding:0 12px;border-radius:99px;border:1px solid rgba(255,255,255,.55);background:transparent;color:#fff;font:500 14px var(--body);cursor:pointer}
+.chip.on{background:#fff;color:var(--mar);border-color:#fff}
+.chip.soon,.chip.home{cursor:default;opacity:.7;border-style:dashed}
+.grid{display:grid;gap:28px;grid-template-areas:"up" "card" "prof"}
+@media(min-width:980px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-areas:"up card" "prof card";grid-template-rows:auto 1fr;align-items:start}}
+.up{grid-area:up}.card{grid-area:card}.prof{grid-area:prof}
+h2{font-size:20px;margin:0 0 4px;line-height:1.3}
+h3{font-size:16px;margin:22px 0 8px}
+.fine{font-size:13px;color:var(--mut);margin:10px 0 0}
+.smp{font-size:13px;color:var(--mut);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:12px 0 0}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.slot{border:1.5px dashed var(--line);border-radius:12px;padding:12px 14px;background:var(--soft)}
+.slot label{display:block;cursor:pointer;min-height:44px}
+.slot:focus-within{outline:2px solid var(--mar2);outline-offset:2px}
+.slot b{display:block}
+.slot small{display:block;font-size:13px;color:var(--mut);line-height:1.4}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.th{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.th span{position:relative}
+.th img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+.th button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:13px;line-height:22px;padding:0;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 16px var(--body);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--mar2)}
+.btn:focus-visible,.cp:focus-visible,.chip:focus-visible,.who button:focus-visible{outline:2px solid var(--mar2);outline-offset:2px}
+.pri{background:var(--mar);border-color:var(--mar);color:#fff}
+.pri:hover{background:var(--mar2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.st{font-size:14px;color:var(--mut)}
+.st.err{color:var(--warn)}
+details summary{cursor:pointer;font-size:14px;color:var(--mut);margin-top:14px;min-height:32px}
+textarea,.in{width:100%;font:16px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px}
+textarea{font-family:var(--mono);font-size:14px;margin-top:6px}
+.in:focus,textarea:focus{outline:2px solid var(--mar2);outline-offset:0;border-color:transparent}
+.uc{text-transform:uppercase}
+.panel{border-top:3px solid var(--mar);padding-top:18px}
+.who{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.who button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 15px var(--body);cursor:pointer}
+.who button.on{border-color:var(--mar);background:var(--mar);color:#fff}
+.who .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:7px;vertical-align:1px}
+.who .dot.w{background:var(--warn)}
+.pp{border:1px solid var(--line);border-radius:12px;padding:16px;background:repeating-radial-gradient(circle at 100% 0,transparent 0 12px,color-mix(in srgb,var(--mar) 7%,transparent) 12px 13px),var(--soft)}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fg label{font-size:13px;color:var(--mut);display:block}
+.fg .w2{grid-column:1/-1}
+.mrz{font:13px/1.5 var(--mono);letter-spacing:.03em;white-space:pre;overflow-x:auto;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;margin-top:12px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.bd{font-size:13px;border-radius:99px;padding:2px 10px;background:var(--okbg);color:var(--ok);font-weight:500}
+.bd.w{background:var(--warnbg);color:var(--warn)}
+.leg{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,.8fr)) repeat(2,minmax(0,1.4fr)) 44px;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid var(--line)}
+.leg label,.htl label{font-size:13px;color:var(--mut)}
+.x{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--mut);font-size:18px;cursor:pointer}
+.htl{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.htl .w2{grid-column:span 2}.htl .w4{grid-column:1/-1}
+.htl .hd{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-weight:700}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden;animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}}
+.shead{background:var(--mar);color:#fff;padding:20px 22px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px}
+.shead h2{font-size:24px}
+.shead p{margin:2px 0 0;font-size:14px;color:rgba(255,255,255,.85)}
+.stub{border-left:2px dashed rgba(255,255,255,.45);padding-left:16px;text-align:right;font:13px/1.5 var(--mono);white-space:nowrap}
+.stub b{display:block;font-size:22px;font-weight:600}
+.perf{height:14px;background:radial-gradient(circle at 10px 14px,var(--paper) 5px,transparent 5.5px) 0 0/20px 14px repeat-x,var(--mar)}
+.sbody{padding:12px 22px 22px}
+.win{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}
+.win b{font-size:16px}
+.win.go{background:var(--okbg);border-color:transparent}
+.win.go b{color:var(--ok)}
+.win span{font-size:13px;color:var(--mut)}
+.tally{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 2px;font-size:14px}
+.tally b{font-size:20px;margin-right:4px}
+.tally .w b{color:var(--warn)}
+.tally .o b{color:var(--ok)}
+.sec h3{font-size:14px;color:var(--mut);margin:22px 0 4px;font-weight:700}
+.f{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.fl b{display:block;font-weight:500;line-height:1.35}
+.fl small{display:block;font-size:13px;color:var(--mut);line-height:1.35}
+.fv{font:600 15px/1.45 var(--mono);overflow-wrap:anywhere}
+.fv.e{font:400 14px var(--body);color:var(--mut)}
+.f.need{background:var(--warnbg);border-top-color:transparent;margin:2px -12px;padding:8px 12px;border-radius:8px}
+.f.need .fv.e{color:var(--warn);font-weight:700}
+.fn{grid-column:2/-1;font-size:13px;color:var(--mut);line-height:1.4}
+.f.need .fn{color:var(--warn)}
+.cp{min-height:40px;min-width:60px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 14px var(--body);cursor:pointer}
+.cp:hover{border-color:var(--ok);color:var(--ok)}
+.sfoot{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;padding-top:16px;border-top:1px dashed var(--line)}
+.empty{padding:28px 22px;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.2s}
+.toast.on{opacity:1;transform:translateX(-50%)}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+footer p{margin:0 0 6px;max-width:62em}
+footer a{color:inherit}
+@media(max-width:700px){.leg{grid-template-columns:repeat(3,minmax(0,1fr))}.leg .x{grid-column:3;justify-self:end}.htl{grid-template-columns:repeat(2,minmax(0,1fr))}.htl .w2{grid-column:1/-1}}
+@media(max-width:600px){h1 span{display:inline}.route{flex-direction:column;gap:14px;margin-top:24px}.route li{padding:0 0 0 32px}.route li::before{top:18px;bottom:-14px;left:8px;right:auto;width:2px;height:auto}.route li:last-child::before{display:none}.route .pl{display:none}.f{grid-template-columns:minmax(0,1fr) auto}.fl{grid-column:1/-1}.fn{grid-column:1/-1}.shead{grid-template-columns:1fr}.stub{border-left:0;border-top:2px dashed rgba(255,255,255,.45);padding:10px 0 0;text-align:left}.sbody{padding:10px 16px 18px}.fg{grid-template-columns:minmax(0,1fr)}.slots{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div class="brand">入境卡助手 <span>原型</span></div>
+    <h1><span>传一次证件，</span><span>每个国家的入境卡都替你填好</span></h1>
+    <p class="lede">识别护照、机票和酒店订单，按泰国、新加坡官网的顺序列出每一格该填什么，点一下就复制。最后由你自己在官网提交，官方免费。</p>
+    <ol class="route" id="route" aria-label="行程"></ol>
+  </div>
+</header>
+
+<main class="band wrap grid">
+  <section class="up panel" aria-labelledby="h-up">
+    <h2 id="h-up">上传证件</h2>
+    <div class="slots" id="slots"></div>
+    <div class="row">
+      <button class="btn pri" id="go" disabled>识别并填入</button>
+      <button class="btn" id="stop" hidden>停止</button>
+      <span class="st" id="st"></span>
+    </div>
+    <p class="fine">点「识别」时，图片才会发给 Claude 读取，用的是你自己账号的额度。资料只留在这个页面里，关掉就清空，这里不保存、也不替你提交。</p>
+    <details>
+      <summary>识别不了？粘贴护照底部的两行机读码</summary>
+      <textarea id="mrzin" rows="3" spellcheck="false" placeholder="P&lt;CHN……&#10;E12345678……"></textarea>
+      <div class="row"><button class="btn" id="mrzgo">解析并加为旅客</button><span class="st" id="mrzst"></span></div>
+    </details>
+    <p class="smp" id="smp">现在显示的是示例：两位虚构旅客，上海出发去曼谷、新加坡。上传你自己的证件就会替换掉。</p>
+  </section>
+
+  <section class="card" id="card" aria-live="polite"></section>
+
+  <section class="prof panel" aria-labelledby="h-prof">
+    <h2 id="h-prof">核对资料</h2>
+    <div id="pform"></div>
+    <h3>行程</h3>
+    <div class="fg"><div><label for="purpose">旅行目的</label>
+      <select class="in" id="purpose"><option value="HOLIDAY">旅游 HOLIDAY</option><option value="BUSINESS">商务 BUSINESS</option><option value="VISITING">探亲访友 VISITING</option><option value="TRANSIT">转机 TRANSIT</option></select></div></div>
+    <div id="legs"></div>
+    <div class="row"><button class="btn" id="addleg">＋ 加一段航班</button></div>
+    <div id="hotels"></div>
+    <div class="row"><button class="btn" id="addhtl">＋ 加一家酒店</button></div>
+  </section>
+</main>
+
+<footer class="band wrap">
+  <p>这是一个原型，没有接入任何官方系统，也不替你提交。字段名和顺序是根据 2026 年 12 月的公开填写指南整理的；新加坡入境卡第 1 页已在 2026 年 12 月 11 日对照官网逐格核对，第 2 页还没核对。官网改版时以官网为准。</p>
+  <p>官方入口：泰国 TDAC <a href="https://tdac.immigration.go.th/arrival-card/#/home">tdac.immigration.go.th</a> · 新加坡 SGAC <a href="https://eservices.ica.gov.sg/arrivalcard/">eservices.ica.gov.sg</a>。两个官网都免费，收费的“代办”网站不要用。</p>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const up=v=>String(v??'').trim().toUpperCase();
+const AP={PVG:['上海','SHANGHAI','CN'],SHA:['上海','SHANGHAI','CN'],PEK:['北京','BEIJING','CN'],PKX:['北京','BEIJING','CN'],CAN:['广州','GUANGZHOU','CN'],SZX:['深圳','SHENZHEN','CN'],CTU:['成都','CHENGDU','CN'],TFU:['成都','CHENGDU','CN'],HGH:['杭州','HANGZHOU','CN'],CKG:['重庆','CHONGQING','CN'],XMN:['厦门','XIAMEN','CN'],KMG:['昆明','KUNMING','CN'],NKG:['南京','NANJING','CN'],WUH:['武汉','WUHAN','CN'],XIY:['西安','XIAN','CN'],CSX:['长沙','CHANGSHA','CN'],TAO:['青岛','QINGDAO','CN'],HKG:['香港','HONG KONG','HK'],MFM:['澳门','MACAO','MO'],TPE:['台北','TAIPEI','TW'],BKK:['曼谷','BANGKOK','TH'],DMK:['曼谷廊曼','BANGKOK','TH'],HKT:['普吉','PHUKET','TH'],CNX:['清迈','CHIANG MAI','TH'],USM:['苏梅','KOH SAMUI','TH'],KBV:['甲米','KRABI','TH'],SIN:['新加坡','SINGAPORE','SG'],KUL:['吉隆坡','KUALA LUMPUR','MY'],PEN:['槟城','PENANG','MY'],BKI:['亚庇','KOTA KINABALU','MY'],NRT:['东京','TOKYO','JP'],HND:['东京','TOKYO','JP'],KIX:['大阪','OSAKA','JP'],ICN:['首尔','SEOUL','KR'],SGN:['胡志明市','HO CHI MINH CITY','VN'],HAN:['河内','HANOI','VN'],DPS:['巴厘岛','DENPASAR','ID'],MNL:['马尼拉','MANILA','PH']};
+const CEN={CN:'CHINA',HK:'HONG KONG',MO:'MACAO',TW:'TAIWAN',TH:'THAILAND',SG:'SINGAPORE',MY:'MALAYSIA',JP:'JAPAN',KR:'KOREA',VN:'VIETNAM',ID:'INDONESIA',PH:'PHILIPPINES'};
+const NAT={CHN:'CHINESE',HKG:'HONG KONG SAR',MAC:'MACAO SAR'};
+const ctry=c=>AP[up(c)]?.[2]||'';
+const cityZh=c=>AP[up(c)]?.[0]||up(c);
+const cityEn=c=>AP[up(c)]?.[1]||up(c);
+const C={
+  TH:{zh:'泰国',form:'TDAC 泰国数字入境卡',url:'https://tdac.immigration.go.th/arrival-card/#/home',days:3,note:'中泰互免签证，旅游停留 30 天内不用办签证。'},
+  SG:{zh:'新加坡',form:'SGAC 新加坡入境卡',url:'https://eservices.ica.gov.sg/arrivalcard/',days:3,incl:1,note:'中新互免签证，停留 30 天内不用办签证；一家人或一个团可以合并成一次提交。'},
+  MY:{zh:'马来西亚',form:'MDAC',soon:1},JP:{zh:'日本',form:'Visit Japan Web',soon:1}
+};
+/* dates: local, never UTC */
+const D=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const p2=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const dmy=s=>{const d=D(s);return d?`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`:''};
+const md=s=>{const d=D(s);return d?`${d.getMonth()+1}月${d.getDate()}日`:''};
+const addD=(s,n)=>{const d=D(s);if(!d)return '';d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+/* passport MRZ (ICAO 9303 TD3) with check digits */
+const V=c=>c==='<'?0:/[0-9]/.test(c)?+c:c.charCodeAt(0)-55;
+const ck=s=>String([...s].reduce((a,c,i)=>a+V(c)*[7,3,1][i%3],0)%10);
+const pad=(s,n)=>(s+'<'.repeat(n)).slice(0,n);
+function buildMRZ(t){
+  const l1=pad('P<'+t.nat+pad(t.sur+'<<'+t.given.replace(/ /g,'<'),39),44);
+  const no=pad(t.no,9),dob=t.dob.slice(2).replace(/-/g,''),ex=t.exp.slice(2).replace(/-/g,''),pn='<'.repeat(14);
+  let l2=no+ck(no)+t.nat+dob+ck(dob)+t.sex+ex+ck(ex)+pn+ck(pn);
+  return [l1,l2+ck(l2.slice(0,10)+l2.slice(13,20)+l2.slice(21,43))];
+}
+function parseMRZ(txt){
+  const ls=up(txt).split(/\r?\n/).map(s=>s.replace(/[^A-Z0-9<]/g,'')).filter(s=>s.length>=40);
+  if(ls.length<2)return null;
+  const a=pad(ls[ls.length-2],44),b=pad(ls[ls.length-1],44);
+  if(a[0]!=='P')return null;
+  const nm=a.slice(5).split('<<'),yy=new Date().getFullYear()%100;
+  const d=(s,fut)=>{const y=+s.slice(0,2);return (fut||y<=yy?2000:1900)+y+'-'+s.slice(2,4)+'-'+s.slice(4,6)};
+  const checks={no:ck(b.slice(0,9))===b[9],dob:ck(b.slice(13,19))===b[19],exp:ck(b.slice(21,27))===b[27],all:ck(b.slice(0,10)+b.slice(13,20)+b.slice(21,43))===b[43]};
+  return {sur:nm[0].replace(/</g,' ').trim(),given:nm.slice(1).join(' ').replace(/</g,' ').replace(/\s+/g,' ').trim(),no:b.slice(0,9).replace(/</g,''),nat:b.slice(10,13).replace(/</g,''),dob:d(b.slice(13,19)),sex:b[20]==='<'?'X':b[20],exp:d(b.slice(21,27),1),mrz:[a,b],checks,ok:Object.values(checks).every(Boolean)};
+}
+let uid=0;
+const mk=p=>{const t={id:++uid,occ:'',phone:'',email:'',city:'',visa:'',birth:'',...p};if(!t.mrz&&t.dob&&t.exp){t.mrz=buildMRZ(t);t.checks=parseMRZ(t.mrz.join('\n')).checks}return t};
+/* sample: dates move with today so the window logic always shows */
+const A=addD(iso(today()),7);
+const S={
+  travelers:[
+    mk({sur:'LI',given:'MINGYUE',no:'EJ4826731',nat:'CHN',dob:'1991-03-18',sex:'F',exp:'2033-07-02',occ:'OFFICE STAFF',phone:'13800138000',email:'mingyue.li@example.com',city:'SHANGHAI',birth:'CHINA'}),
+    mk({sur:'WANG',given:'HAO',no:'EK7319025',nat:'CHN',dob:'1988-11-02',sex:'M',exp:addD(A,150),phone:'13900139000',city:'SHANGHAI',birth:'CHINA'})],
+  trip:{purpose:'HOLIDAY',flights:[
+    {no:'MU541',from:'PVG',to:'BKK',date:A,arr:A},
+    {no:'SQ709',from:'BKK',to:'SIN',date:addD(A,3),arr:addD(A,3)},
+    {no:'MU568',from:'SIN',to:'PVG',date:addD(A,6),arr:addD(A,6)}],
+   hotels:[
+    {cc:'TH',name:'SUKHUMVIT GARDEN HOTEL',addr:'25 SUKHUMVIT SOI 11, KHLONG TOEI NUEA, WATTHANA, BANGKOK 10110',prov:'BANGKOK',dist:'WATTHANA',sub:'KHLONG TOEI NUEA',post:'10110',in:A,out:addD(A,3)},
+    {cc:'SG',name:'BUGIS LANE HOTEL',addr:'12 TAN QUEE LAN STREET, SINGAPORE',prov:'',dist:'',sub:'',post:'188108',in:addD(A,3),out:addD(A,6)}]},
+  cur:0,cc:'TH',files:[],smp:{t:1,f:1,h:1}
+};
+const cur=()=>S.travelers[S.cur];
+const sexEN=s=>s==='F'?'FEMALE':s==='M'?'MALE':'';
+const natEN=n=>NAT[up(n)]||up(n);
+function legs(cc){
+  const fl=S.trip.flights,i=fl.findIndex(f=>ctry(f.to)===cc);
+  if(i<0)return null;
+  return {arr:fl[i],ad:fl[i].arr||fl[i].date,dep:fl.slice(i+1).find(f=>ctry(f.from)===cc),h:S.trip.hotels.find(h=>up(h.cc)===cc)};
+}
+const passOk=(t,ad)=>!t.exp||!ad||D(t.exp)>=D(addD(ad,182));
+/* field lists in official order: [中文, official label, value, {need, note, blank}] */
+function buildTH(t,L){
+  const {arr,ad,dep,h}=L;
+  const seen=[...new Set(['CHINA',...S.trip.flights.filter(f=>D(f.arr||f.date)<=D(ad)).map(f=>CEN[ctry(f.from)]).filter(Boolean)])].filter(x=>x!=='THAILAND');
+  return [
+  ['个人信息',[
+    ['姓','Family name',t.sur],
+    ['名','First name',t.given,{note:'照护照上的拼音写，名字连在一起'}],
+    ['中间名','Middle name','',{blank:'没有，留空'}],
+    ['护照号','Passport no.',t.no],
+    ['国籍','Nationality / Citizenship',natEN(t.nat),{note:'在下拉里选'}],
+    ['出生日期','Date of birth',dmy(t.dob)],
+    ['职业','Occupation',t.occ,{need:!t.occ}],
+    ['性别','Gender',sexEN(t.sex)],
+    ['签证号','Visa no.',t.visa,{blank:'免签入境，留空'}],
+    ['居住国家/地区','Country/Territory of residence','CHINA'],
+    ['居住城市','City/State of residence',t.city,{need:!t.city}],
+    ['手机号','Phone no.',t.phone?'+86 '+t.phone:'',{need:!t.phone,note:'区号选 86'}]]],
+  ['行程信息',[
+    ['入境日期','Date of arrival',dmy(ad)],
+    ['登机国家/地区','Country/Territory where you boarded',CEN[ctry(arr.from)]||'',{need:!ctry(arr.from),note:'飞进泰国那一段航班的出发地'}],
+    ['旅行目的','Purpose of travel',S.trip.purpose,{note:'在下拉里选'}],
+    ['入境方式','Mode of travel','AIR'],
+    ['交通工具','Mode of transport','COMMERCIAL FLIGHT'],
+    ['航班号','Flight no. / Vehicle no.',arr.no,{note:'转机的话填最后落地泰国的那一班'}],
+    ['离境日期','Date of departure',dep?dmy(dep.date):'',{blank:'选填'}],
+    ['离境方式','Mode of travel (departure)',dep?'AIR':'',{blank:'选填'}],
+    ['离境航班号','Flight no. (departure)',dep?.no||'',{blank:'选填'}]]],
+  ['住宿',h?[
+    ['住宿类型','Type of accommodation','HOTEL'],
+    ['府','Province',h.prov,{need:!h.prov}],
+    ['县','District / Area',h.dist,{need:!h.dist}],
+    ['区','Sub-district',h.sub,{need:!h.sub}],
+    ['邮编','Post code',h.post,{need:!/^\d{5}$/.test(h.post||''),note:'泰国邮编是 5 位'}],
+    ['地址','Address',[h.name,h.addr].filter(Boolean).join(', ')]]
+   :[['住宿','Accommodation','',{need:1,note:'上传泰国的酒店订单，或在下面「核对资料」里加一家酒店'}]]],
+  ['健康申报',[
+    ['入境前两周到过的国家','Countries/territories visited within 2 weeks',seen.join(', '),{need:1,note:'按行程推算的，请核对；去过黄热病流行国家要带疫苗证明'}]]],
+  ['提交',[
+    ['接收确认的邮箱','Email',t.email,{need:!t.email,note:'提交后官网会发入境卡，截图存手机里'}]]]];
+}
+/* SGAC page 1 checked against eservices.ica.gov.sg on 2026-12-11; page 2 not yet */
+const SGP={HOLIDAY:'HOLIDAY/SIGHTSEEING/LEISURE',BUSINESS:'BUSINESS/MEETING/CONFERENCE/CONVENTION/EXHIBITION',VISITING:'VISITING FRIENDS/RELATIVES',TRANSIT:'1-DAY TRANSIT/VISA FREE TRANSIT FACILITY (VFTF)'};
+function buildSG(t,L){
+  const {arr,ad,dep,h}=L,chk='第 2 页的字段还没对照官网核对，以官网为准';
+  return [
+  ['第 1 页 · 个人资料',[
+    ['入境日期','Date of Arrival',dmy(ad),{note:'官网只列出抵达前 3 天（含当天）的日期，点选你抵达的那一天'}],
+    ['姓名（名在前、姓在后）','Full Name (In Passport)',`${t.given} ${t.sur}`.trim(),{note:'官网要求名在前、姓在后，拼写和护照一致'}],
+    ['护照号','Passport Number',t.no],
+    ['护照有效期','Date of Passport Expiry',dmy(t.exp),{need:!passOk(t,ad),note:passOk(t,ad)?'日、月、年分三格填':'不足 6 个月，可能被拒绝入境'}],
+    ['性别','Sex as indicated in Passport',t.sex==='X'?'OTHERS':sexEN(t.sex)],
+    ['出生日期','Date of Birth',dmy(t.dob),{note:'日、月、年分三格填'}],
+    ['国籍','Nationality/Citizenship',natEN(t.nat),{note:'在下拉里搜索后选'}],
+    ['出生国家/地区','Country/Place of Birth',t.birth,{need:!t.birth,note:'在下拉里搜索后选，例如 CHINA'}],
+    ['本国居住地','Place of Residence in Home Country',t.city,{need:!t.city,note:'输入城市名搜索，选「CHINA, SHANGHAI, SHANGHAI」这样的一项'}],
+    ['邮箱','Email Address',t.email,{need:!t.email,note:'提交成功后，确认邮件会发到这里'}],
+    ['国家区号','Country Code',t.phone?'86':'',{need:!t.phone,note:'区号单独选，不用加 +'}],
+    ['手机号','Mobile Number',t.phone,{need:!t.phone,note:'只填号码'}]]],
+  ['第 1 页 · 行程',[
+    ['上一站城市','Last City/Port of Embarkation before Singapore',cityEn(arr.from),{note:'输入城市名搜索，选「国家, 省/州, 城市」那一项，例如 THAILAND, BANGKOK, BANGKOK'}],
+    ['旅行目的','Purpose of Travel',SGP[S.trip.purpose]||S.trip.purpose,{note:'在下拉里选'}],
+    ['离开新加坡的日期','Date of Departure from Singapore',dep?dmy(dep.date):'',{need:!dep,note:dep?'':'行程里没找到离开新加坡的航班'}],
+    ['下一站城市','Next City/ Port of Disembarkation after Singapore',dep?cityEn(dep.to):'',{need:!dep,note:'离开新加坡后去的城市，同样输入城市名搜索'}],
+    ['是否用别的名字的护照入境过新加坡','Have you ever used a passport under different name to enter Singapore?','',{need:1,blank:'按实际情况选'}]]],
+  ['第 1 页 · 健康申报',[
+    ['现在有没有发烧、咳嗽、气促、头痛、呕吐或头晕','Do you currently have fever, cough, shortness of breath, headache, vomiting or dizziness?','',{need:1,blank:'按实际情况选',note:'虚假申报在新加坡是违法的；提交后身体状况有变化，要在官网用 Update SG Arrival Card 更新'}]]],
+  ['第 2 页 · 抵达和住宿（还没核对）',[
+    ['入境方式','Mode of travel','AIR',{note:chk}],
+    ['航班号','Flight no.',arr.no,{note:chk}],
+    ...(h?[
+    ['住宿类型','Type of accommodation','HOTEL',{note:chk}],
+    ['酒店名','Hotel name',h.name],
+    ['地址','Address',h.addr],
+    ['邮编','Postal code',h.post,{need:!/^\d{6}$/.test(h.post||''),note:'新加坡邮编是 6 位'}]]
+    :[['住宿','Accommodation','',{need:1,note:'上传新加坡的酒店订单'}]]),
+    ['近期去过非洲或拉美的黄热病国家吗','Recent travel to yellow fever countries','',{need:1,blank:'问到才答',note:'第 1 页没有这一题；第 2 页如果问到，按实际情况答'}]]]];
+}
+const BUILD={TH:buildTH,SG:buildSG};
+const flat=(cc,t)=>{const L=legs(cc);return L?BUILD[cc](t,L).flatMap(s=>s[1]):[]};
+const needN=(cc,t)=>flat(cc,t).filter(r=>r[3]?.need&&!r[2]&&!r[3]?.blank).length;
+function win(cc,ad){
+  const open=addD(ad,-(C[cc].incl?C[cc].days-1:C[cc].days)),t=today();
+  if(t<D(open)){const n=Math.round((D(open)-t)/864e5);return ['',`${md(open)}起才能填，还有 ${n} 天`,`官网只收抵达前 ${C[cc].days} 天内（含当天）的申请，早了提交不了`]}
+  if(t<=D(ad))return ['go','现在就可以填',`截止到入境当天 ${md(ad)}`];
+  return ['','入境日期已经过了',''];
+}
+/* rendering */
+const PLANE='<svg class="pl" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5v-2l-8-5V3a1.5 1.5 0 0 0-3 0v5.5l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-6z" transform="rotate(90 12 12)"/></svg>';
+function renderRoute(){
+  const fl=S.trip.flights;
+  if(!fl.length){$('#route').innerHTML='';return}
+  const stops=[{c:fl[0].from,d:fl[0].date,lab:'出发'},...fl.map(f=>({c:f.to,d:f.arr||f.date,lab:'抵达'}))];
+  $('#route').innerHTML=stops.map((s,i)=>{
+    const cc=ctry(s.c),k=C[cc];
+    let chip='';
+    if(i>0&&cc==='CN')chip='<button class="chip home" disabled>回国</button>';
+    else if(i>0&&k&&k.soon)chip=`<button class="chip soon" disabled>${esc(k.form)} 下一版支持</button>`;
+    else if(i>0&&k)chip=`<button class="chip${S.cc===cc?' on':''}" data-cc="${cc}" aria-pressed="${S.cc===cc}">${esc(k.form.split(' ')[0])}</button>`;
+    return `<li>${PLANE}<div class="city">${esc(cityZh(s.c))}<span class="code">${esc(up(s.c))}</span></div><div class="when">${esc(md(s.d))} ${s.lab}</div>${chip}</li>`;
+  }).join('');
+}
+const KIND={passport:['护照','资料页，要拍到底部两行码'],ticket:['机票 / 行程单','截图或电子行程单'],hotel:['酒店订单','带地址和邮编那一页'],visa:['签证（可选）','免签国家不用传']};
+let sample=null,lim=null,dl=null,ctl=null;
+function renderSlots(){
+  $('#slots').innerHTML=Object.entries(KIND).map(([k,[a,b]])=>{
+    const fs=S.files.filter(f=>f.kind===k);
+    return `<div class="slot"><label><input class="vh" type="file" accept="image/jpeg,image/png,image/webp" multiple data-kind="${k}"><b>${a}${fs.length?` · ${fs.length} 张`:''}</b><small>${b}</small></label>${fs.length?`<div class="th">${fs.map(f=>`<span><img src="${f.url}" alt="${a}"><button data-rm="${f.id}" aria-label="移除">×</button></span>`).join('')}</div>`:''}</div>`;
+  }).join('');
+  $('#go').disabled=!S.files.length||!!ctl;
+}
+function renderCard(){
+  const el=$('#card'),cc=S.cc,k=C[cc],L=legs(cc),t=cur();
+  if(!t){el.innerHTML='<div class="sheet"><div class="empty">还没有旅客。上传护照点「识别」，或者粘贴护照机读码。</div></div>';return}
+  if(!L){el.innerHTML=`<div class="sheet"><div class="empty">行程里没有飞往${esc(k.zh)}的航班，所以这张卡用不上。上传机票或在「核对资料」里加一段航班。</div></div>`;return}
+  const secs=BUILD[cc](t,L),rows=secs.flatMap(s=>s[1]),need=rows.filter(r=>r[3]?.need).length,done=rows.filter(r=>r[2]&&!r[3]?.need).length,w=win(cc,L.ad);
+  const who=S.travelers.map((x,i)=>{const n=needN(cc,x);return `<button data-who="${i}" class="${i===S.cur?'on':''}"><span class="dot${n?' w':''}"></span>${esc(x.sur+' '+x.given)}</button>`}).join('');
+  el.innerHTML=`<article class="sheet">
+    <div class="shead"><div><h2>${esc(k.zh)}入境卡</h2><p>${esc(k.form)} · 给 ${esc(t.sur+' '+t.given)}</p></div>
+      <div class="stub">入境<b>${esc(dmy(L.ad).slice(0,5))}</b>${esc(L.arr.no)} → ${esc(up(L.arr.to))}</div></div>
+    <div class="perf"></div>
+    <div class="sbody">
+      ${S.travelers.length>1?`<div class="who" aria-label="为谁填">${who}</div>`:''}
+      <div class="win ${w[0]}"><b>${esc(w[1])}</b><span>${esc(w[2])}</span></div>
+      <div class="tally"><span class="o"><b>${done}</b>格已经填好</span><span class="w"><b>${need}</b>格要你自己回答或核对</span></div>
+      ${secs.map(([h,rs])=>`<div class="sec"><h3>${esc(h)}</h3>${rs.map(([zh,en,v,o={}])=>`<div class="f${o.need?' need':''}"><div class="fl"><b>${esc(zh)}</b><small>${esc(en)}</small></div><div class="fv${v?'':' e'}">${esc(v||o.blank||'需要你来填')}</div>${v?`<button class="cp" data-v="${esc(v)}" aria-label="复制${esc(zh)}">复制</button>`:'<span></span>'}${o.note?`<div class="fn">${esc(o.note)}</div>`:''}</div>`).join('')}</div>`).join('')}
+      <p class="fine">${esc(k.note)}</p>
+      <div class="sfoot"><a class="btn pri" href="${k.url}" target="_blank" rel="noopener">打开官网去填 ↗</a><button class="btn" id="cpall">复制整张</button><button class="btn" id="csv">导出全团表格（${S.travelers.length} 人）</button></div>
+    </div></article>`;
+}
+function renderProf(){
+  const t=cur();
+  const occ=['OFFICE STAFF','ENGINEER','TEACHER','STUDENT','DOCTOR','SELF-EMPLOYED','RETIRED','FREELANCER'];
+  $('#pform').innerHTML=!t?'<p class="fine">还没有旅客。</p>':`
+  <div class="who">${S.travelers.map((x,i)=>`<button data-who="${i}" class="${i===S.cur?'on':''}">${esc(x.sur+' '+x.given)}</button>`).join('')}<button id="rmt">删除这位</button></div>
+  <div class="pp"><div class="fg">
+    ${[['sur','姓（拼音）','uc'],['given','名（拼音）','uc'],['no','护照号','uc'],['nat','国籍代码','uc']].map(([k,l,c])=>`<div><label for="t-${k}">${l}</label><input class="in ${c}" id="t-${k}" data-o="t" data-k="${k}" value="${esc(t[k])}"></div>`).join('')}
+    <div><label for="t-dob">出生日期</label><input class="in" type="date" id="t-dob" data-o="t" data-k="dob" value="${esc(t.dob)}"></div>
+    <div><label for="t-sex">性别</label><select class="in" id="t-sex" data-o="t" data-k="sex"><option value="F"${t.sex==='F'?' selected':''}>女 F</option><option value="M"${t.sex==='M'?' selected':''}>男 M</option></select></div>
+    <div><label for="t-exp">护照有效期至</label><input class="in" type="date" id="t-exp" data-o="t" data-k="exp" value="${esc(t.exp)}"></div>
+    <div><label for="t-occ">职业（英文）</label><input class="in uc" id="t-occ" list="occs" data-o="t" data-k="occ" value="${esc(t.occ)}" placeholder="例如 OFFICE STAFF"><datalist id="occs">${occ.map(o=>`<option value="${o}">`).join('')}</datalist></div>
+    <div><label for="t-city">居住城市（英文）</label><input class="in uc" id="t-city" data-o="t" data-k="city" value="${esc(t.city)}" placeholder="例如 SHANGHAI"></div>
+    <div><label for="t-birth">出生国家（英文）</label><input class="in uc" id="t-birth" data-o="t" data-k="birth" value="${esc(t.birth)}" placeholder="例如 CHINA"></div>
+    <div><label for="t-phone">手机号</label><input class="in" id="t-phone" inputmode="tel" data-o="t" data-k="phone" value="${esc(t.phone)}"></div>
+    <div class="w2"><label for="t-email">邮箱</label><input class="in" id="t-email" type="email" data-o="t" data-k="email" value="${esc(t.email)}"></div>
+  </div>
+  ${t.mrz?`<div class="mrz" aria-label="护照机读码">${esc(t.mrz.join('\n'))}</div>`:''}
+  <div class="badges" id="bd"></div></div>`;
+  $('#purpose').value=S.trip.purpose;
+  $('#legs').innerHTML=S.trip.flights.map((f,i)=>`<div class="leg">
+    <div><label for="f${i}no">航班号</label><input class="in uc" id="f${i}no" data-o="f" data-i="${i}" data-k="no" value="${esc(f.no)}"></div>
+    <div><label for="f${i}fr">出发</label><input class="in uc" id="f${i}fr" maxlength="3" data-o="f" data-i="${i}" data-k="from" value="${esc(f.from)}"></div>
+    <div><label for="f${i}to">到达</label><input class="in uc" id="f${i}to" maxlength="3" data-o="f" data-i="${i}" data-k="to" value="${esc(f.to)}"></div>
+    <div><label for="f${i}d">起飞日期</label><input class="in" type="date" id="f${i}d" data-o="f" data-i="${i}" data-k="date" value="${esc(f.date)}"></div>
+    <div><label for="f${i}a">落地日期</label><input class="in" type="date" id="f${i}a" data-o="f" data-i="${i}" data-k="arr" value="${esc(f.arr||f.date)}"></div>
+    <button class="x" data-rmf="${i}" aria-label="删除这段航班">×</button></div>`).join('');
+  $('#hotels').innerHTML=S.trip.hotels.map((h,i)=>{
+    const th=up(h.cc)==='TH',inp=(k,l,c='')=>`<div class="${c}"><label for="h${i}${k}">${l}</label><input class="in uc" id="h${i}${k}" data-o="h" data-i="${i}" data-k="${k}" value="${esc(h[k])}"></div>`;
+    return `<div class="htl"><div class="hd">酒店 ${i+1}<button class="x" data-rmh="${i}" aria-label="删除这家酒店">×</button></div>
+    <div><label for="h${i}cc">国家</label><select class="in" id="h${i}cc" data-o="h" data-i="${i}" data-k="cc">${['TH','SG','MY','JP','CN'].map(c=>`<option value="${c}"${up(h.cc)===c?' selected':''}>${esc((C[c]?.zh||'中国'))}</option>`).join('')}</select></div>
+    ${inp('name','酒店名','w2')}${inp('post','邮编')}${inp('addr','英文地址','w4')}${th?inp('prov','府 Province')+inp('dist','县 District')+inp('sub','区 Sub-district','w2'):''}</div>`;
+  }).join('');
+  badges();
+}
+function badges(){
+  const t=cur(),b=$('#bd');if(!t||!b)return;
+  const L=legs('TH')||legs('SG'),out=[];
+  if(t.checks){const ok=Object.values(t.checks).every(Boolean);out.push(ok?'<span class="bd">机读码校验位全部通过</span>':'<span class="bd w">机读码校验没通过，请对照护照核对</span>')}
+  if(L)out.push(passOk(t,L.ad)?'<span class="bd">护照有效期超过入境后 6 个月</span>':'<span class="bd w">护照有效期不足入境后 6 个月，可能被拒绝入境</span>');
+  if(t.src==='ai')out.push('<span class="bd w">由 Claude 从图片读取，请逐项核对</span>');
+  b.innerHTML=out.join('');
+}
+const smp=()=>{$('#smp').hidden=!(S.smp.t||S.smp.f||S.smp.h)};
+function all(){renderRoute();renderSlots();renderCard();renderProf();smp()}
+/* events */
+let tt;
+function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),1600)}
+async function copy(txt,msg='已复制'){
+  try{await navigator.clipboard.writeText(txt);toast(msg)}
+  catch(e){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();toast(ok?msg:'复制不了，请长按文字手动选择')}
+}
+function sheetText(){const L=legs(S.cc);return BUILD[S.cc](cur(),L).map(([h,rs])=>h+'\n'+rs.map(r=>`${r[1]}: ${r[2]||'-'}`).join('\n')).join('\n\n')}
+function csv(){
+  const rows=S.travelers.map(t=>flat(S.cc,t)),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  return '﻿'+[rows[0].map(r=>r[1]),...rows.map(r=>r.map(x=>x[2]))].map(r=>r.map(q).join(',')).join('\r\n');
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.cc){S.cc=b.dataset.cc;renderRoute();renderCard()}
+  else if(b.dataset.who!==undefined){S.cur=+b.dataset.who;renderCard();renderProf()}
+  else if(b.dataset.v!==undefined)copy(b.dataset.v,'已复制：'+b.dataset.v);
+  else if(b.id==='cpall')copy(sheetText(),'整张已复制');
+  else if(b.id==='csv'){
+    const name=`${C[S.cc].form.split(' ')[0]}_全团_${S.travelers.length}人.csv`,data=csv();
+    if(dl){try{await dl.save({filename:name,data});toast('表格已导出')}catch(err){toast('没有导出')}}
+    else copy(data,'下载不可用，表格内容已复制，可贴进 Excel');
+  }
+  else if(b.dataset.rm){const f=S.files.find(x=>x.id==b.dataset.rm);if(f)URL.revokeObjectURL(f.url);S.files=S.files.filter(x=>x.id!=b.dataset.rm);renderSlots()}
+  else if(b.dataset.rmf!==undefined){S.trip.flights.splice(+b.dataset.rmf,1);all()}
+  else if(b.dataset.rmh!==undefined){S.trip.hotels.splice(+b.dataset.rmh,1);all()}
+  else if(b.id==='rmt'){S.travelers.splice(S.cur,1);S.cur=Math.max(0,S.cur-1);all()}
+  else if(b.id==='addleg'){const l=S.trip.flights.at(-1);S.trip.flights.push({no:'',from:l?.to||'',to:'',date:l?.date||iso(today()),arr:l?.date||iso(today())});renderProf();renderRoute()}
+  else if(b.id==='addhtl'){S.trip.hotels.push({cc:S.cc,name:'',addr:'',prov:'',dist:'',sub:'',post:'',in:'',out:''});renderProf();renderCard()}
+  else if(b.id==='mrzgo'){
+    const m=parseMRZ($('#mrzin').value);
+    if(!m){$('#mrzst').textContent='没读到两行护照机读码（每行 44 个字符，第一行以 P 开头）';return}
+    if(S.smp.t){S.travelers=[];S.smp.t=0}
+    S.travelers.push(mk({...m,src:'mrz'}));S.cur=S.travelers.length-1;
+    $('#mrzst').textContent=m.ok?'已加入，校验位全部通过':'已加入，但校验位没通过，请核对';$('#mrzin').value='';all();
+  }
+  else if(b.id==='stop')ctl?.abort();
+  else if(b.id==='go')extract();
+});
+document.addEventListener('change',e=>{
+  const i=e.target;
+  if(i.matches('input[type=file]')){
+    const cap=lim?.images?.maxInputBytes||20e6;
+    for(const f of i.files){if(f.size>cap){toast('有张图片太大，已跳过');continue}S.files.push({id:++uid,kind:i.dataset.kind,file:f,url:URL.createObjectURL(f)})}
+    i.value='';renderSlots();return;
+  }
+  if(i.id==='purpose'){S.trip.purpose=i.value;renderCard();return}
+  if(i.dataset.o==='h'&&i.dataset.k==='cc')renderProf();
+});
+document.addEventListener('input',e=>{
+  const i=e.target,o=i.dataset.o;if(!o)return;
+  const v=i.classList.contains('uc')?up(i.value):i.value.trim();
+  if(o==='t'){const t=cur();t[i.dataset.k]=v;if(i.dataset.k==='sur'||i.dataset.k==='given')renderCard()}
+  if(o==='f'){const f=S.trip.flights[+i.dataset.i];f[i.dataset.k]=v;if(i.dataset.k==='date'&&(!f.arr||f.arr<v))f.arr=v;renderRoute()}
+  if(o==='h')S.trip.hotels[+i.dataset.i][i.dataset.k]=v;
+  renderCard();badges();
+});
+/* Claude reads the images */
+const PROMPT=list=>`你是出入境资料录入助手。下面的图片依次是：
+${list}
+
+从图片里读出信息，只回复一个 JSON 对象，不要别的文字：
+{"passports":[{"surname":"LI","given_names":"MINGYUE","passport_no":"E12345678","nationality":"CHN","date_of_birth":"1991-03-18","sex":"F","birth_country":"CHINA","expiry":"2033-07-02","mrz":["第一行44个字符","第二行44个字符"]}],
+"flights":[{"flight_no":"MU541","from_iata":"PVG","to_iata":"BKK","date":"2026-12-12","arr_date":"2026-12-12"}],
+"hotels":[{"name":"","address_en":"","country_iso2":"TH","province":"","district":"","subdistrict":"","postcode":"","checkin":"YYYY-MM-DD","checkout":"YYYY-MM-DD"}],
+"visas":[{"country_iso2":"","visa_no":""}],
+"notes":["读不清或需要人工确认的地方，用中文写，每条一句"]}
+规则：姓名、地址一律用英文大写；birth_country 填护照上出生地所在国家的英文国名；日期用 YYYY-MM-DD；机场用 IATA 三字码；护照底部两行机读码逐字照抄，包括每个 <；泰国酒店请根据地址给出府、县、区（英文）和 5 位邮编，新加坡酒店给出 6 位邮编；航班按时间先后排；读不到的字段填 null，不要猜。`;
+async function extract(){
+  const st=$('#st');st.classList.remove('err');
+  if(!sample||!lim?.images){st.classList.add('err');st.textContent='这里调不了 Claude 读图。可以在下面手动核对资料，或粘贴护照机读码。';return}
+  const files=S.files.slice(0,lim.images.maxCount);
+  const list=files.map((f,i)=>`图${i+1}：${KIND[f.kind][0]}`).join('\n');
+  ctl=new AbortController();$('#go').disabled=true;$('#stop').hidden=false;
+  st.textContent=`正在读 ${files.length} 张图，一般要 20 秒到 1 分钟…`;
+  try{
+    const d=await sample.json(PROMPT(list),{images:files.map(f=>f.file),signal:ctl.signal});
+    st.textContent=merge(d||{});
+  }catch(err){
+    st.classList.add('err');
+    st.textContent={cancelled:'已停止。',not_granted:'没有允许这个页面使用 Claude，可以手动核对资料。',rate_limited:'Claude 额度暂时用完了，过一会儿再试。',image_rejected:'有张图片读不了，换一张清楚的 JPG 或 PNG 试试。',invalid_json:'这次没读出结构化结果，可以再点一次。',refused:'Claude 没有处理这些图片，换几张证件照片再试。'}[err?.code]||'读取失败了，可以再点一次。';
+  }finally{ctl=null;$('#stop').hidden=true;renderSlots()}
+}
+function merge(d){
+  const arr=x=>Array.isArray(x)?x:[];
+  const ps=arr(d.passports),fs=arr(d.flights).filter(f=>f&&f.from_iata&&f.to_iata),hs=arr(d.hotels).filter(h=>h&&(h.name||h.address_en));
+  let mrzOk=0;
+  if(ps.length){
+    if(S.smp.t){S.travelers=[];S.smp.t=0}
+    for(const p of ps){
+      const m=p.mrz?parseMRZ(arr(p.mrz).join('\n')||String(p.mrz)):null;
+      const base={sur:up(p.surname),given:up(p.given_names),no:up(p.passport_no),nat:up(p.nationality)||'CHN',dob:p.date_of_birth||'',sex:up(p.sex),exp:p.expiry||'',birth:up(p.birth_country),src:'ai'};
+      const t=m&&m.ok?{...base,sur:m.sur,given:m.given,no:m.no,nat:m.nat,dob:m.dob,sex:m.sex,exp:m.exp,mrz:m.mrz,checks:m.checks}:{...base,mrz:m?.mrz,checks:m?.checks};
+      if(m&&m.ok)mrzOk++;
+      S.travelers.push(mk(t));
+    }
+    S.cur=S.travelers.length-ps.length;
+  }
+  if(fs.length){
+    if(S.smp.f){S.trip.flights=[];S.smp.f=0}
+    for(const f of fs){const x={no:up(f.flight_no).replace(/\s/g,''),from:up(f.from_iata),to:up(f.to_iata),date:f.date||'',arr:f.arr_date||f.date||''};if(!S.trip.flights.some(y=>y.no===x.no&&y.date===x.date))S.trip.flights.push(x)}
+    S.trip.flights.sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  }
+  if(hs.length){
+    if(S.smp.h){S.trip.hotels=[];S.smp.h=0}
+    for(const h of hs)S.trip.hotels.push({cc:up(h.country_iso2),name:up(h.name),addr:up(h.address_en),prov:up(h.province),dist:up(h.district),sub:up(h.subdistrict),post:String(h.postcode??'').replace(/\D/g,''),in:h.checkin||'',out:h.checkout||''});
+  }
+  const visas=arr(d.visas).filter(v=>v&&v.visa_no);
+  if(visas.length&&S.travelers.length===1)S.travelers[0].visa=up(visas.find(v=>up(v.country_iso2)==='TH')?.visa_no||'');
+  const firstSupported=S.trip.flights.map(f=>ctry(f.to)).find(c=>C[c]&&!C[c].soon);
+  if(firstSupported)S.cc=firstSupported;
+  all();
+  const notes=arr(d.notes).filter(Boolean).slice(0,3).join('；');
+  return `读到 ${ps.length} 本护照、${fs.length} 段航班、${hs.length} 家酒店${ps.length?`，机读码校验通过 ${mrzOk} 本`:''}。${notes?'需要注意：'+notes:''}`;
+}
+all();
+const CL=window.claude;
+if(CL?.use){
+  CL.use('sample').then(async s=>{sample=s;if(s){lim=await s.limits().catch(()=>null)}if(!lim?.images)$('#st').textContent='这里不能用 Claude 读图，可以手动核对资料或粘贴机读码。';renderSlots()});
+  CL.use('downloads').then(d=>{dl=d});
+}else $('#st').textContent='这里不能用 Claude 读图，可以手动核对资料或粘贴机读码。';
+}
+</script>
+</body>
+</html>
